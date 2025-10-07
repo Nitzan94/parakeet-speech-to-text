@@ -1,0 +1,16 @@
+services:
+  parakeet-asr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: parakeet-speech-to-text
+    volumes:
+      - ./scripts:/app/scripts
+      - ./audio:/app/audio
+      - ./models:/app/models
+      - ./output:/app/output
+      - ./app:/app/app
+    ports:
+      - "8000:8000"
+    stdin_open: true
+    tty: true

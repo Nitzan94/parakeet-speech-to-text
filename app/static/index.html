@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceScribe - Real-time Transcription</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .status.idle {
+            background: #f0f0f0;
+            color: #666;
+        }
+
+        .status.recording {
+            background: #fee;
+            color: #c00;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        .status.processing {
+            background: #fef3cd;
+            color: #856404;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-record {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-record:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-record.recording {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        .btn-stop {
+            background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+            color: white;
+        }
+
+        .btn-stop:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(250, 112, 154, 0.4);
+        }
+
+        .btn-clear {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-export {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+            color: white;
+        }
+
+        .transcript-container {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            min-height: 300px;
+            max-height: 500px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            border: 2px solid #e9ecef;
+        }
+
+        .transcript-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .transcript-text {
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .transcript-time {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 60px 20px;
+        }
+
+        .empty-state-icon {
+            font-size: 60px;
+            margin-bottom: 20px;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 2px solid #e9ecef;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 5px;
+        }
+
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border-left: 4px solid #f5c6cb;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>VoiceScribe</h1>
+        <p class="subtitle">Real-time Speech-to-Text Transcription</p>
+
+        <div id="status" class="status idle">
+            Ready to record
+        </div>
+
+        <div id="error" class="error-message hidden"></div>
+
+        <div class="controls">
+            <button id="recordBtn" class="btn-record">
+                Start Recording
+            </button>
+            <button id="stopBtn" class="btn-stop" disabled>
+                Stop Recording
+            </button>
+            <button id="clearBtn" class="btn-clear">
+                Clear
+            </button>
+            <button id="exportBtn" class="btn-export">
+                Export
+            </button>
+        </div>
+
+        <div class="transcript-container" id="transcriptContainer">
+            <div class="empty-state">
+                <div class="empty-state-icon">🎤</div>
+                <p>Click "Start Recording" to begin transcription</p>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="wordCount">0</div>
+                <div class="stat-label">Words</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="duration">00:00</div>
+                <div class="stat-label">Duration</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="segments">0</div>
+                <div class="stat-label">Segments</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder = null;
+        let audioContext = null;
+        let websocket = null;
+        let recordingStartTime = null;
+        let durationInterval = null;
+        let transcripts = [];
+
+        const recordBtn = document.getElementById('recordBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const statusDiv = document.getElementById('status');
+        const errorDiv = document.getElementById('error');
+        const transcriptContainer = document.getElementById('transcriptContainer');
+        const wordCountEl = document.getElementById('wordCount');
+        const durationEl = document.getElementById('duration');
+        const segmentsEl = document.getElementById('segments');
+
+        // Initialize
+        function init() {
+            recordBtn.addEventListener('click', startRecording);
+            stopBtn.addEventListener('click', stopRecording);
+            clearBtn.addEventListener('click', clearTranscript);
+            exportBtn.addEventListener('click', exportTranscript);
+        }
+
+        async function startRecording() {
+            try {
+                // Get microphone access
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+                // Setup audio context for processing
+                audioContext = new AudioContext({ sampleRate: 16000 });
+                const source = audioContext.createMediaStreamSource(stream);
+                const processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+                // Connect WebSocket
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                websocket = new WebSocket(`${protocol}//${window.location.host}/ws/transcribe`);
+
+                websocket.onopen = () => {
+                    console.log('[INFO] WebSocket connected');
+                    updateStatus('recording', 'Recording...');
+                    recordBtn.disabled = true;
+                    stopBtn.disabled = false;
+                    recordBtn.classList.add('recording');
+                    recordingStartTime = Date.now();
+                    startDurationCounter();
+                };
+
+                websocket.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketMessage(data);
+                };
+
+                websocket.onerror = (error) => {
+                    console.error('[ERROR] WebSocket error:', error);
+                    showError('Connection error. Please refresh the page.');
+                    stopRecording();
+                };
+
+                websocket.onclose = () => {
+                    console.log('[INFO] WebSocket closed');
+                };
+
+                // Process audio chunks
+                processor.onaudioprocess = (e) => {
+                    if (websocket && websocket.readyState === WebSocket.OPEN) {
+                        const audioData = e.inputBuffer.getChannelData(0);
+                        const audioBase64 = arrayBufferToBase64(audioData.buffer);
+
+                        websocket.send(JSON.stringify({
+                            type: 'audio',
+                            data: audioBase64
+                        }));
+                    }
+                };
+
+                source.connect(processor);
+                processor.connect(audioContext.destination);
+
+                // Store for cleanup
+                window.audioStream = stream;
+                window.audioProcessor = processor;
+
+            } catch (error) {
+                console.error('[ERROR] Failed to start recording:', error);
+                showError('Microphone access denied or not available.');
+            }
+        }
+
+        function stopRecording() {
+            if (websocket && websocket.readyState === WebSocket.OPEN) {
+                websocket.send(JSON.stringify({ type: 'stop' }));
+            }
+
+            // Cleanup
+            if (window.audioStream) {
+                window.audioStream.getTracks().forEach(track => track.stop());
+            }
+            if (window.audioProcessor) {
+                window.audioProcessor.disconnect();
+            }
+            if (audioContext) {
+                audioContext.close();
+            }
+
+            updateStatus('idle', 'Recording stopped');
+            recordBtn.disabled = false;
+            stopBtn.disabled = true;
+            recordBtn.classList.remove('recording');
+            stopDurationCounter();
+        }
+
+        function handleWebSocketMessage(data) {
+            console.log('[INFO] Received:', data.type);
+
+            if (data.type === 'session_start') {
+                console.log('[INFO] Session started:', data.session_id);
+            } else if (data.type === 'transcript') {
+                addTranscript(data.text, data.timestamp);
+            } else if (data.type === 'session_end') {
+                console.log('[INFO] Session ended');
+                console.log('[INFO] Full transcript:', data.full_transcript);
+            } else if (data.type === 'error') {
+                showError(data.message);
+            }
+        }
+
+        function addTranscript(text, timestamp) {
+            transcripts.push({ text, timestamp });
+
+            // Remove empty state if exists
+            const emptyState = transcriptContainer.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+
+            // Add new transcript item
+            const item = document.createElement('div');
+            item.className = 'transcript-item';
+            item.innerHTML = `
+                <div class="transcript-text">${text}</div>
+                <div class="transcript-time">${formatTime(timestamp)}</div>
+            `;
+            transcriptContainer.appendChild(item);
+
+            // Scroll to bottom
+            transcriptContainer.scrollTop = transcriptContainer.scrollHeight;
+
+            // Update stats
+            updateStats();
+        }
+
+        function clearTranscript() {
+            transcripts = [];
+            transcriptContainer.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">🎤</div>
+                    <p>Click "Start Recording" to begin transcription</p>
+                </div>
+            `;
+            updateStats();
+        }
+
+        function exportTranscript() {
+            if (transcripts.length === 0) {
+                showError('No transcript to export');
+                return;
+            }
+
+            const fullText = transcripts.map(t => t.text).join(' ');
+            const blob = new Blob([fullText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `transcript_${new Date().toISOString()}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function updateStats() {
+            const fullText = transcripts.map(t => t.text).join(' ');
+            const wordCount = fullText.trim().split(/\s+/).length;
+            wordCountEl.textContent = wordCount;
+            segmentsEl.textContent = transcripts.length;
+        }
+
+        function startDurationCounter() {
+            durationInterval = setInterval(() => {
+                if (recordingStartTime) {
+                    const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+                    durationEl.textContent = formatDuration(elapsed);
+                }
+            }, 1000);
+        }
+
+        function stopDurationCounter() {
+            if (durationInterval) {
+                clearInterval(durationInterval);
+                durationInterval = null;
+            }
+        }
+
+        function updateStatus(className, text) {
+            statusDiv.className = `status ${className}`;
+            statusDiv.textContent = text;
+        }
+
+        function showError(message) {
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+            setTimeout(() => {
+                errorDiv.classList.add('hidden');
+            }, 5000);
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function formatDuration(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        // Initialize on load
+        init();
+    </script>
+</body>
+</html>
